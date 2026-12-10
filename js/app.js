@@ -1079,8 +1079,9 @@ els.proposalsBtn.addEventListener('click', async () => {
 // ------------------------------------------------------------
 // Écouteurs généraux
 // ------------------------------------------------------------
-// Étape 1 : demande du code, ou connexion directe par jeton
-// (valeur sans « @ » : jeton de session collé par un administrateur).
+// Étape 1 : demande du code. Une valeur sans « @ » est traitée
+// comme un jeton de session collé (connexion alternative, sans
+// mention dans l'interface : la page reste celle du code email).
 els.loginForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearError(els.loginError);

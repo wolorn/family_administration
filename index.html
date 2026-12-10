@@ -30,10 +30,10 @@
     <!-- Connexion -->
     <section id="login-section" class="card login-card">
       <h2>Accès protégé</h2>
-      <p class="hint">Entrez l'adresse email d'un membre de la famille : un code de connexion à usage unique vous sera envoyé. Les administrateurs peuvent aussi coller directement leur jeton de connexion.</p>
+      <p class="hint">Entrez l'adresse email d'un membre de la famille : un code de connexion à usage unique vous sera envoyé.</p>
       <form id="login-form">
-        <label for="login-email">Adresse email ou jeton de connexion</label>
-        <input type="text" id="login-email" autocomplete="username" required>
+        <label for="login-email">Adresse email</label>
+        <input type="text" id="login-email" autocomplete="email" required>
         <button type="submit" class="primary">Recevoir un code</button>
         <p id="login-error" class="error" hidden></p>
       </form>
