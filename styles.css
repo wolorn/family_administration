@@ -248,6 +248,13 @@ dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
 
 .session-role { color: var(--muted); font-size: 0.85rem; }
 
+#session-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 #read-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 #read-actions[hidden] { display: none; }
 
