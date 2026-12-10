@@ -72,6 +72,7 @@ const els = {
   memberDetails: $('member-details'),
   memberAdminActions: $('member-admin-actions'),
   memberViewerActions: $('member-viewer-actions'),
+  birthdayNotifyBtn: $('birthday-notify-btn'),
   proposeBtn: $('propose-btn'),
   editMemberBtn: $('edit-member-btn'),
   memberRoleBtn: $('member-role-btn'),
@@ -209,6 +210,7 @@ function endSession() {
   sessionToken = '';
   role = null;
   members = [];
+  els.birthdayNotifyBtn.hidden = true;
   sessionStorage.removeItem('family_admin_session');
   els.appSection.hidden = true;
   els.sessionBar.hidden = true;
@@ -227,6 +229,32 @@ function logout() {
   endSession();
 }
 
+// Libellé du bouton (barre d'actions) : il affiche toujours l'état
+// actuel de l'opt-in du membre connecté.
+function setBirthdayNotifyButton(enabled) {
+  els.birthdayNotifyBtn.dataset.enabled = String(enabled);
+  els.birthdayNotifyBtn.textContent = enabled
+    ? "Notifications d'anniversaire : activées"
+    : "Notifications d'anniversaire : désactivées";
+}
+
+// Lecture de l'état puis affichage du bouton (session invalide ou
+// échec : le bouton reste masqué). Appelé à chaque showApp.
+function refreshBirthdayNotify() {
+  els.birthdayNotifyBtn.hidden = true;
+  els.birthdayNotifyBtn.disabled = true;
+  rpc('get_birthday_notify', {})
+    .then((enabled) => {
+      if (!sessionToken) return;
+      setBirthdayNotifyButton(enabled === true);
+      els.birthdayNotifyBtn.hidden = false;
+      els.birthdayNotifyBtn.disabled = false;
+    })
+    .catch(() => {
+      els.birthdayNotifyBtn.hidden = true;
+    });
+}
+
 function showApp() {
   els.loginSection.hidden = true;
   els.appSection.hidden = false;
@@ -241,6 +269,21 @@ function showApp() {
   els.thActions.hidden = !isAdmin;
   updateSortIndicators();
   renderTable();
+  // Bouton d'opt-in des notifications d'anniversaire (migration 18) :
+  // visible pour tout membre connecté, à côté des autres actions.
+  els.birthdayNotifyBtn.onclick = async () => {
+    const enabled = els.birthdayNotifyBtn.dataset.enabled === 'true';
+    try {
+      els.birthdayNotifyBtn.disabled = true;
+      await rpc('set_birthday_notify', { p_enabled: !enabled });
+      setBirthdayNotifyButton(!enabled);
+    } catch (err) {
+      showGlobalError(err.message);
+    } finally {
+      els.birthdayNotifyBtn.disabled = false;
+    }
+  };
+  refreshBirthdayNotify();
   if (isAdmin) {
     refreshProposalsCount();
     sendKeepAlive(); // keep-alive réservé aux sessions administrateur
