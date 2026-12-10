@@ -1,7 +1,8 @@
 -- ============================================================
 -- Migration 18 — Notifications d'anniversaire (opt-in)
 --
--- Chaque membre peut activer une case « m'envoyer les
+-- Chaque membre peut activer, depuis sa fiche, l'option «
+-- m'envoyer les
 -- anniversaires du jour ». Tous les matins, un job pg_cron
 -- appelle send_birthday_notifications() : si au moins un membre
 -- vivant fête son anniversaire, un email (liste des fêtants,
@@ -43,7 +44,7 @@ alter table birthday_notifications enable row level security;
 
 -- ------------------------------------------------------------
 -- 3. RPC : le membre (identifié par son token de session) coche
---    ou décoche la case. Exigence : une adresse email sur sa fiche.
+--    ou désactive l'option. Exigence : une adresse email sur sa fiche.
 -- ------------------------------------------------------------
 create or replace function set_birthday_notify(
   p_session_token text,
@@ -81,6 +82,37 @@ begin
 
   update members set notify_birthday = p_enabled where id = v_member;
 end $$;
+
+-- ------------------------------------------------------------
+-- 3 bis. RPC de lecture pour le front : état de l'opt-in du membre
+--    porteur du token (affichage du bouton dans la barre d'actions).
+--    Session invalide : renvoie NULL (bouton masqué).
+-- ------------------------------------------------------------
+create or replace function get_birthday_notify(p_session_token text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $$
+  select m.notify_birthday
+    from auth_sessions s
+    join members m on m.id = s.member_id
+   where s.token_hash = encode(digest(p_session_token, 'sha256'), 'hex')
+     and s.expires_at > now()
+     and s.member_id is not null
+   limit 1;
+$$;
+
+-- Depuis la migration 16, l'exécution publique doit être accordée
+-- explicitement, fonction par fonction (le site appelle Postgres
+-- avec la clé publishable : Postgres exécute sous le rôle « anon »,
+-- même pour un membre connecté ; la fonction vérifie elle-même le
+-- token de session).
+grant execute on function
+  set_birthday_notify(text, boolean),
+  get_birthday_notify(text)
+to anon, authenticated;
 
 -- ------------------------------------------------------------
 -- 4. Envoi quotidien (appelé par pg_cron) : pg_net → Edge Function.
