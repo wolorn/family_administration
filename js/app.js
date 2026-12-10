@@ -46,6 +46,7 @@ const els = {
   sessionBar: $('session-bar'),
   sessionUser: $('session-user'),
   logoutBtn: $('logout-btn'),
+  copyTokenBtn: $('copy-token-btn'),
   searchInput: $('search-input'),
   countLabel: $('count-label'),
   readActions: $('read-actions'),
@@ -171,14 +172,51 @@ async function sendLoginCode() {
   els.loginForm.hidden = false;
   try {
     els.loginForm.querySelector('button[type="submit"]').disabled = true;
-    const msg = await rpc('request_login_code', { p_email: els.loginEmail.value.trim() });
-    pendingLoginEmail = els.loginEmail.value.trim().toLowerCase();
+    const email = els.loginEmail.value.trim();
+    // Le champ n'est plus type="email" (il accepte aussi un jeton) :
+    // validation légère côté client avant d'appeler la base.
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new Error('Adresse email invalide.');
+    }
+    const msg = await rpc('request_login_code', { p_email: email });
+    pendingLoginEmail = email.toLowerCase();
     els.codeHint.hidden = false;
     showLoginStep('code');
     if (msg) els.codeHint.textContent = msg;
   } catch (err) {
     showError(els.loginError, err.message);
   } finally {
+    els.loginForm.querySelector('button[type="submit"]').disabled = false;
+  }
+}
+
+// Connexion alternative par jeton de session : la valeur saisie est
+// un jeton déjà émis (copié via « Copier le jeton de connexion »).
+// session_role le valide et fait glisser son expiration, exactement
+// comme pour une reprise de session ; aucune nouvelle RPC ni aucun
+// nouveau secret. Le jeton est un secret porteur, comme un mot de
+// passe : il n'est jamais réaffiché ni journalisé.
+async function loginWithToken() {
+  const token = els.loginEmail.value.trim();
+  try {
+    els.loginEmail.disabled = true;
+    els.loginForm.querySelector('button[type="submit"]').disabled = true;
+    // Appel direct au client : le jeton à valider est celui saisi,
+    // pas celui d'une éventuelle session résiduelle du navigateur.
+    const { data: roleFound, error } = await supabase.rpc('session_role', {
+      p_session_token: token,
+    });
+    if (error || !roleFound) throw new Error('Jeton invalide ou expiré.');
+    sessionToken = token;
+    role = roleFound;
+    sessionStorage.setItem('family_admin_session', token);
+    els.loginEmail.value = '';
+    await loadMembers();
+    showApp();
+  } catch (err) {
+    showError(els.loginError, err.message);
+  } finally {
+    els.loginEmail.disabled = false;
     els.loginForm.querySelector('button[type="submit"]').disabled = false;
   }
 }
@@ -214,6 +252,7 @@ function endSession() {
   sessionStorage.removeItem('family_admin_session');
   els.appSection.hidden = true;
   els.sessionBar.hidden = true;
+  els.copyTokenBtn.hidden = true;
   els.loginSection.hidden = false;
   showLoginStep('email');
   els.loginEmail.value = '';
@@ -267,6 +306,18 @@ function showApp() {
   els.readActions.hidden = false;
   els.proposeAddBtn.hidden = isAdmin;
   els.thActions.hidden = !isAdmin;
+  // Jeton de connexion : réservé aux administrateurs. Le token est
+  // déjà dans sessionStorage ; ce bouton le met simplement à portée
+  // de clic pour se reconnecter sans repasser par le code email.
+  els.copyTokenBtn.hidden = !isAdmin;
+  els.copyTokenBtn.textContent = 'Copier le jeton de connexion';
+  els.copyTokenBtn.onclick = async () => {
+    const ok = await copyToClipboard(sessionToken);
+    els.copyTokenBtn.textContent = ok ? 'Jeton copié !' : 'Erreur de copie';
+    setTimeout(() => {
+      els.copyTokenBtn.textContent = 'Copier le jeton de connexion';
+    }, 1500);
+  };
   updateSortIndicators();
   renderTable();
   // Bouton d'opt-in des notifications d'anniversaire (migration 18) :
@@ -1028,11 +1079,16 @@ els.proposalsBtn.addEventListener('click', async () => {
 // ------------------------------------------------------------
 // Écouteurs généraux
 // ------------------------------------------------------------
-// Étape 1 : demande du code.
+// Étape 1 : demande du code, ou connexion directe par jeton
+// (valeur sans « @ » : jeton de session collé par un administrateur).
 els.loginForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearError(els.loginError);
-  await sendLoginCode();
+  if (els.loginEmail.value.includes('@')) {
+    await sendLoginCode();
+  } else {
+    await loginWithToken();
+  }
 });
 
 // Étape 2 : connexion avec le code.
